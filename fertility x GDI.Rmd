@@ -1,0 +1,196 @@
+---
+title: "fertility x GDI"
+author: "Jiayu"
+date: "2025-08-15"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{r cars}
+summary(cars)
+```
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r pressure, echo=FALSE}
+plot(pressure)
+```
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
+
+```{r}
+library(tidyverse)
+library(tidylog)
+library(janitor)
+library(lubridate)
+
+library(ggthemes)
+library(cowplot)
+library(scales)
+library(patchwork)
+library(ggsci)
+
+library(glue)
+library(stringr)
+library(showtext)
+
+library(openxlsx)
+library(writexl)
+
+library(countrycode)
+```
+```{r}
+gdi_all <- read.xlsx("~/Desktop/Jiayu/projects/data projects/fertility x GDI/GDI by country ~2023.xlsx")
+fertility_all <- read_csv("~/Desktop/Jiayu/projects/data projects/fertility x GDI/fertility rate by country 1960-2023.csv")
+```
+#East Asia & Southeast Asia x fertility rate x GDI
+#1. extract data of target countries
+```{r}
+e_asia <- c("HKG", "MAC", "CHN", "MNG", "JPN", "KOR", "PRK")
+se_asia <- c("BNR", "KHM", "LAO", "IDN", "MYS", "MMR", "PHL", "SGP", "THA", "TLS", "VNM")
+
+e_asia_f <- fertility_all |>
+  filter(REF_AREA %in% e_asia) |>
+  select(REF_AREA, REF_AREA_LABEL, TIME_PERIOD, OBS_VALUE) |>
+  rename(year = TIME_PERIOD,
+         country_code = REF_AREA,
+         country_name = REF_AREA_LABEL,
+         fertility_rate = OBS_VALUE)
+
+e_asia_gdi <- gdi_all |>
+  filter(countryIsoCode %in% e_asia) |>
+  filter(indicatorCode=="gdi") |>
+  select(countryIsoCode, country, year, value) |>
+  rename(country_code = countryIsoCode,
+         country_name = country,
+         GDI = value)
+e_asia_gdi$year <- as.numeric(e_asia_gdi$year)
+e_asia_gdi$GDI <- as.numeric(e_asia_gdi$GDI)
+
+se_asia_f <- fertility_all |>
+  filter(REF_AREA %in% se_asia) |>
+  select(REF_AREA, REF_AREA_LABEL, TIME_PERIOD, OBS_VALUE) |>
+  rename(year = TIME_PERIOD,
+         country_code = REF_AREA,
+         country_name = REF_AREA_LABEL,
+         fertility_rate = OBS_VALUE)
+
+se_asia_gdi <- gdi_all |>
+  filter(countryIsoCode %in% se_asia) |>
+  filter(indicatorCode=="gdi") |>
+  select(countryIsoCode, country, year, value) |>
+  rename(country_code = countryIsoCode,
+         country_name = country,
+         GDI = value)
+se_asia_gdi$year <- as.numeric(se_asia_gdi$year)
+se_asia_gdi$GDI <- as.numeric(se_asia_gdi$GDI)
+
+e_asia_gdi
+e_asia_f
+se_asia_gdi
+se_asia_f
+```
+#2. visualize fertility rate x GDI by region
+```{r}
+ea_common_years <- intersect(e_asia_f$year, e_asia_gdi$year)
+sea_common_years <- intersect(se_asia_f$year, se_asia_gdi$year)
+ea_common_years
+sea_common_years
+
+fertility_max <- max(c(e_asia_f$fertility_rate, se_asia_f$fertility_rate), na.rm = TRUE)
+gdi_max <- max(c(e_asia_gdi$GDI, se_asia_gdi$GDI), na.rm = TRUE)
+
+y_max <- max(fertility_max, gdi_max*5)
+
+ea_country_labels <- c(
+  "CHN" = "China",
+  "JPN" = "Japan",
+  "KOR" = "South Korea",
+  "MNG" = "Mongolia",
+  "PRK" = "North Korea",
+  "HKG" = "Hong Kong",
+  "MAC" = "Macau"
+)
+
+p_e_asia <- ggplot() +
+  geom_line(data = e_asia_f |>
+              filter(year %in% ea_common_years), 
+            aes(x=year, y=fertility_rate, color=country_code)) +
+  geom_line(data = e_asia_gdi |>
+              filter(year %in% ea_common_years),
+            aes(x=year, y=GDI*5, color=country_code), linetype="dashed") +
+  theme_solarized() +
+  scale_y_continuous(name = "Fertility Rate",
+                     limits = c(0, y_max),
+                     sec.axis = sec_axis( ~./5, name = "GDI")) +
+  scale_color_discrete(
+    labels = ea_country_labels
+  ) +
+  labs(title = "Fertility Rate x Gender Equality Index",
+       subtitle = "in East Asia from 1990 to 2023",
+       color = "Country") +
+  theme(title = element_text(color="black"))
+
+
+sea_country_labels <- c(
+"KHM" = "Cambodia",
+"IDN" = "Indonesia",
+"LAO" = "Lao People's Republic",
+"MYS" = "Malaysia",
+"MMR" = "Myanmar",
+"PHL" = "Philippines",
+"SGP" = "Singapore",
+"THA" = "Thailand",
+"TLS" = "Timor-Leste",
+"VNM" = "Vietnam"
+)
+
+p_se_asia <- ggplot() +
+  geom_line(data = se_asia_f |>
+              filter(year %in% sea_common_years), 
+            aes(x=year, y=fertility_rate, color=country_code)) +
+  geom_line(data = se_asia_gdi |>
+              filter(year %in% sea_common_years),
+            aes(x=year, y=GDI*5, color=country_code), linetype="dashed") +
+  theme_solarized() +
+  scale_y_continuous(name = "Fertility Rate",
+                     limits = c(0, y_max),
+                     sec.axis = sec_axis( ~./5, name = "GDI")) +
+  scale_color_discrete(
+    labels = sea_country_labels
+  ) +
+  labs(title = "Fertility Rate x Gender Equality Index",
+       subtitle = "in Southeast Asia from 1990 to 2023",
+       color = "Country") +
+  theme(title = element_text(color="black"))
+
+```
+#3. arrange and save the plot
+```{r}
+p_combined <- p_se_asia | p_e_asia
+
+ggsave("combined plot.pdf", p_combined, width = 25, height=12, dpi=300)
+```
+
+
+
+
+
+
+
+
+
+
+
+  
